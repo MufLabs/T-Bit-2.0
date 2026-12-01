@@ -6952,3 +6952,50 @@ npm run build         -> PASS (entrada 407,45 kB + QuantumScenes solo como chunk
 
 Las 4 pruebas de red real de `phase73` (catálogo, instalación con sha256, rechazo de
 contenido manipulado y ampliación del catálogo) se mantienen intactas y pasaron con red.
+
+# 25.40 Fase 80 (Tanda 5) — Graph Engineering Core (Fases 1-3)
+
+## Objetivo
+
+Implementar el runtime de grafos de ejecución (Graph Engineering Core)
+distinto del mapa de memoria: nodos como unidades de trabajo ejecutables
+(agentes, verificación, síntesis, branch/merge, sub-grafos, loops) y aristas
+como dependencias REALES de ejecución (roadmap §14-§18). El `GraphEngineeringAgent.agent.md`
+sigue siendo la definición autoritaria del dominio; este módulo es el core
+ejecutable que esa definición describe.
+
+## Componentes (`src/aios/graph/`)
+
+| Módulo | Función |
+| --- | --- |
+| `GraphTypes.ts` | 12 `NodeType`, 5 `EdgeType`, 7 `NodeStatus`, `RetryPolicy`, `ExecutionBudget`, `NodeContract`. |
+| `GraphNode.ts` | Nodo con contrato input/output, presupuesto, retry, coords 3D y JSON. Loop exige `maxIterations > 0`. |
+| `GraphEdge.ts` | Arista tipada; auto-lazos solo en nodos `loop`. |
+| `GraphDefinition.ts` | Grafo inmutable; valida unicidad de ids y auto-lazos. |
+| `GraphValidator.ts` | Ciclos (DFS), orden topológico (Kahn), aristas colgantes, aristas falsas (§16), contratos branch/merge. |
+| `GraphCondition.ts` | Evaluador determinista de condiciones (sin `eval`): `==`, `!=`, `contains`, comparadores numéricos, `&&`, `\|\|`, `!`, `outputs.<id>`, `status.<id>`, `.length`, `iteration`. |
+| `GraphExecutor.ts` | Ejecución topológica con pool propio, paralelismo acotado, branch/merge condicional, sub-grafos anidados, loops acotados, retry con backoff, timeout por nodo. |
+| `GraphEngine.ts` | Registro de definiciones/sub-grafos, instancias, ejecución, persistencia opcional en Q-Vault (`source: "graph-runtime"`), integración con `AgentOrchestrator` vía API pública. |
+
+## Fases cubiertas
+
+- **Fase 1:** núcleo de grafos (tipos, nodos, aristas, definiciones, validador).
+- **Fase 2:** ejecutor básico (topología, paralelismo, retry, timeout, propagación de errores).
+- **Fase 3:** ejecutor avanzado (branch/merge condicional, sub-grafos via `addSubGraph`/`executeSubGraph`, loops cognitivos acotados, integración con sub-agentes vía `AgentOrchestrator`).
+
+## Verificación
+
+- `tests/GraphEngine.test.ts`: 32 tests (tipos, nodos, edges, validador, condición, executor, engine, sub-grafos, loops).
+- Suite completa: **129 tests pasando** (15 archivos).
+- `npm run logic:build` PASS; `npx tsc --noEmit` 0 errores; `npm run build` PASS.
+- Cero dependencias nuevas. Ningún archivo existente de `src/agents/` modificado.
+
+## Decisiones
+
+Ver `DECISIONES_EVOLUCION.md` D-024 a D-028 y `docs/adr/ADR-001-graph-engine.md`.
+
+## Pendiente (roadmap)
+
+Fase 4 (Model Router), Fase 5 (Contexto dinámico wikilinks), Fase 6 (loops
+con presupuestos), Fase 7 (consenso por evidencia), Fase 8 (voz), Fase 9
+(UI "Mia" de traza de grafo), Fase 10 (merge final).
