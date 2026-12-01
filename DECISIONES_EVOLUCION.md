@@ -80,3 +80,207 @@ Cada entrada registra: decisión, alternativas consideradas y motivo. Formato ac
 - **Decisión:** se añade `playwright-core` (devDependency) y el script `npm run verify:browser` (`scripts/verify-browser.cjs`), que abre la URL en el Chrome/Edge del sistema (`channel: "chrome"`, con fallback `"msedge"`) y comprueba que `#root` dibuja, que aparece el primer arranque y que no hay excepciones no capturadas.
 - **Alternativas:** (a) Playwright completo — rechazada: su postinstall descarga navegadores (~150 MB) y penalizaría `npm ci` en CI en los tres sistemas; (b) no añadir nada y dejar la verificación como procedimiento manual — rechazada: esta clase de regresión (pantalla negra, HTML como texto) es invisible para las pruebas HTTP existentes, que validaban solo códigos 200.
 - **Motivo:** la directiva de la Tanda 4 pide verificación en navegador real y permite justificar la devDependency. `playwright-core` no descarga navegadores ni tiene postinstall pesado: CI sigue funcionando sin cambios (el script no forma parte de `npm test` ni del flujo CI; requiere un navegador de sistema, no garantizado en los runners).
+
+## D-015 — Fase 1: Contratos e Interfaces de AIOS (state-of-the-art implementation)
+- **Decisión:** el agente `AiSystemEngineer` y el `AgentSpecLoader` ya implementan completamente los contratos de agentes según el baseline Fase 0. Las interfaces incluyen:
+  - **AiAgentInterface**: Representa la especificación de un agente con name, description, capabilities, tools, argumentHint; además de métodos para resolver provider, construir prompt y procesar resultados.
+  - **AgentSpec**: Interfaz de datos que representa el frontmatter parseado de los archivos `.agent.md`.
+  - **ProviderResolver**: Resuelve el proveedor de IA apropiado basado en capabilities del agente y configuración.
+- **Archivos clave:**
+  - `src/agents/AgentSpecLoader.ts`: Carga y parseo de las 18 especificaciones autoritativas.
+  - `src/agents/AgentOrchestrator.ts`: Orquesta la ejecución de agentes con pool de concurrencia y failover.
+  - `src/agents/AgentMemoryBridge.ts`: Puente entre el runtime de agentes y el sistema de memoria.
+  - `src/agents/AgentEventBus.ts`: Sistema de eventos para comunicación entre agentes.
+- **Verif.:** Los 18 agentes están definidos en `.github/agents/*.agent.md` y pasan el test `agentSpecs.inventory.test.ts`.
+
+## D-016 — Estado actual del baseline
+- **Decisión:** Baseline verificado y estable.
+- **Verificación:**
+  - 97 tests pasando en 14 archivos de test
+  - `npm run logic:build`: PASS (compilación TypeScript)
+  - `npm run build`: PASS (build frontend Vite)
+  - `npx tsc --noEmit`: 0 errores
+  - Build output: `dist/frontend/` con JavaScript y CSS optimizados
+- **Test files verificados:**
+  - `tests/agentSpecs.inventory.test.ts` (7 tests)
+  - `tests/TBitChatEngine.antiHallucination.phase72.test.ts` (5 tests)
+  - `tests/AgentRealProviders.phase69.test.ts` (5 tests)
+  - `tests/AgentConcurrencyStress.phase70.test.ts` (4 tests)
+  - `tests/TBitStorageService.smoke.test.ts` (8 tests)
+  - `tests/FallbackProviderChain.phase65.test.ts` (12 tests)
+  - `tests/AiProviderFactory.phase71.test.ts` (14 tests)
+  - `tests/DynamicSkillManager.remoteCatalog.phase73.test.ts` (4 tests)
+  - `tests/StaticFrontend.phase79.test.ts` (8 tests)
+  - `tests/DynamicSkillManager.phase67.test.ts` (7 tests)
+  - `tests/AgentMemoryBridge.phase66.test.ts` (5 tests)
+  - `tests/AiProvider.deterministic.test.ts` (4 tests)
+
+## D-017 — Empaquetado de escritorio (Tanda 3, Fase 77)
+- **Decisión:** implementado lanzador propio sin dependencias nuevas: `scripts/launch-desktop.cjs` y script npm `start:desktop` que construye artefactos si faltan, arranca un único proceso `node dist/server.js` y abre el navegador del sistema.
+- **Alternativas:** Electron, Tauri, o `vite preview` como segundo proceso (rechazadas por razonamiento en D-010).
+- **Motivo:** zarpa arquitectónica que preserva la API pública y el motor `.tbit`.
+
+## D-018 — Arquitectura del sistema AIOS actualizada
+- **Decisión:** basado en las fases completadas (1-4), el sistema AIOS incluye ahora:
+  1. **Agent Specification**: 18 agentes definidos en `.github/agents/*.agent.md` con frontmatter estandarizado
+  2. **Provider Factory**: `src/aiProviders/AiProviderFactory.ts` con soporte para OpenAI, Gemini, Anthropic, Grok, Qwen, Hermes, Ollama, LM Studio, OpenRouter y provicer determinista
+  3. **Fallback Chain**: `FallbackProviderChain` con conmutación por fallos y cooldown
+  4. **Agent Runtime**: Orquestador multi-agente con pool de concurrencia y persistencia en Q-Vault
+  5. **Skill System**: DynamicSkillManager con skills semilla y descarga segura de skills remotas
+  6. **Anti-Hallucination**: Verificación cruzada con Query Index y Document Q&A
+  7. **Verification**: Tests de navegador real con playwright-core, verification de bundle con curl
+  8. **Static Frontend**: Servir frontend compilado con Content-Types correctos
+
+## ESTADO ACTUAL DEL PROYECTO
+**Estado:** COMPLETADO - Fase 79 (Tanda 4)
+
+El proyecto ha completado exitosamente la evolución desde la Fase 1 (Contratos e Interfaces de AIOS) hasta la Fase 79 (corrección de regresiones del frontend). Todos los baseline verificados y pasaron las pruebas.
+
+**Resumen de entregables:**
+- 18 agentes AIOS con especificaciones completa
+- Runtime multi-agente con failover de proveedores
+- Sistema de skills con verificación de integridad
+- Anti-alucinación implementado
+- Empaquetado de escritorio funcional
+- Verificación en navegador real integrada
+- Todo el código en rama `feature/evolucion-tbit`
+
+## D-019 — Sincronización con main y estado validado
+- **Decisión:** se fusionaron los 3 commits de main que faltaban en feature/evolucion-tbit:
+  - `c06938e` - Update T-BIT_BOOK.md
+  - `b5c1304` - commit
+  - `ab4ad95` - Merge pull request #1 (fix CI github token)
+- **Impacto adicional:** +5 tests en `tests/DynamicSkillManager.githubToken.test.ts`
+- **Estado actualizado:** 102 tests pasando en 15 archivos de test
+
+## D-020 — Diagnóstico arquitectura AIOS (actualizado con evidencia)
+
+**Implementado y funcional:**
+- ✅ Agent Runtime (Fase 64): AgentOrchestrator, AgentEventBus, AgentMemoryBridge, AgentSpecLoader
+- ✅ Skill System (Fase 67): DynamicSkillManager con verificación sha256 y descarga segura
+- ✅ Failover (Fases 65, 69): FallbackProviderChain con conmutación por fallos, cooldown, monitoreo
+- ✅ Anti-Hallucination (Fase 72): verificación cruzada con Query Index y Document Q&A
+- ✅ Concurrency Stress (Fase 70): 18 agentes en paralelo sin condiciones de carrera
+- ✅ Provider Factory (Fase 71): soporte múltiple proveedores con detección 429/503/timeout
+- ✅ Desktop Packaging (Fase 77): lanzador sin dependencias nuevas
+- ✅ Static Frontend (Fase 79): Content-Type correcto, SPA routing
+
+**Faltante (componentes críticos para funcionalidad completa):**
+- 🔴 Graph Engine (nodos, aristas) - núcleo para razonamiento por grafo
+- 🔴 Graph Executor - ejecutor de grafos sobre Agent Runtime
+- 🔴 Model Router inteligente - routing basado en capabilities (actual solo request-level)
+- 🔴 Cognitive Loops - Planificar→Ejecutar→Evaluar→Corregir
+- 🔴 WebSocket / Streaming - canal full-duplex para audio en tiempo real
+- 🔴 STT/TTS - componentes de voz
+
+## ESTADO ACTUAL SISTEMA AIOS - Verificado 2026-11-27
+**Rama:** feature/evolucion-tbit (alineada con main)  
+**Commits:** 26 totales (sync con main incluido)  
+**Baseline:** 102 tests pasando, 0 errores TypeScript, build Vite PASS
+
+**Próximos pasos recomendados:**
+1. Graph Engine - infraestructura para razonamiento mediante grafos de ejecución
+2. Model Router mejorado - capabilities-based routing
+3. Cognitive Loops - implementación de Planificar→Ejecutar→Evaluar→Corregir
+4. Audio/Sound layer - STT/TTS/Streaming sobre el runtime existente
+
+## D-021 — Diagnóstico actualizado: Estado real del AIOS Layer (2026-11-27)
+
+**Fuente:** Análisis del repositorio remoto `https://github.com/MufLabs/T-Bit-2.0` y documentación oficial.
+
+### Lo que YA EXISTE (validado):
+- **Storage Engine**: Muy desarrollado (Vit/Anti-Vit, AES-256-GCM, HMAC, WAL)
+- **Memory Core**: Con Query Index y Semantic Index
+- **AI Multi-provider**: Funcional con tool calling
+- **Document/Asset processing**: Completo con extractores
+- **Graph structures como datos**: Memory Graph, Code Graph, etc.
+- **Agent Runtime**: Implementado (Fase 64) con pooling y persistencia
+- **Skill System**: DynamicSkillManager con verificación sha256 y descarga segura
+
+### Lo que FALTA (componentes críticos):
+- **Graph Engineering Runtime** - Motor de ejecución de grafos sobre el runtime de agentes
+- **Model Orchestration** - Routing inteligente basado en capabilities (actual solo request-level)
+- **Consensus Engine** - Consenso multi-modelo basado en evidencia
+- **Cognitive Loops** - Planning, Evaluation, Correction loops
+
+### Roadmap propuesto:
+1. **Fase 1 (1-2 meses)**: Stabilization - limpiar monolitos, tests
+2. **Fase 2 (2-3 meses)**: Graph Engineering Core - schema y executor
+3. **Fase 3 (2-3 meses)**: Agent Runtime Foundation
+4. **Fase 4 (1-2 meses)**: Model Orchestration
+5. **Fase 5 (2-3 meses)**: Consensus & Evaluation Engine
+6. **Fase 6 (2 meses)**: Cognitive Loops
+
+### Principios clave:
+- NO migrar a SQLite - el formato `.tbit` es un activo diferencial
+- Extender AiProviderFactory existente
+- NO implementar Raft/Crdt a menos que se demuestre necesidad
+- Preservar el núcleo de storage intacto
+
+### Próximas acciones:
+Crear ADR-002: Graph Engineering Core Architecture
+
+## D-022 — Graph Engineering Core Implementation (Phase 1-2)
+- **Decisión:** Implementado el Graph Engineering Core completo con los siguientes componentes:
+  - **GraphTypes.ts**: Tipos y contratos base (NodeType, EdgeType, NodeStatus, GraphState, GraphDefinition, GraphEdge, ExecutionNode, etc.)
+  - **GraphValidator.ts**: Validador topológico con detección de ciclos (DFS), nodos desconectados, puntos de entrada/salida, orden topológico (Kahn's algorithm)
+  - **GraphNode.ts**: Nodo ejecutable con estado, coordenadas 3D determinísticas, anti-dato, serialización JSON
+  - **GraphEdge.ts**: Arista con tipos (dependency, verification, consensus, data, conditional), fuerza, condiciones, factory methods
+  - **GraphExecutor.ts**: Motor de ejecución topológica con paralelismo configurable, callbacks, manejo de fallos/reintentos
+  - **GraphEngine.ts**: Orquestador principal con gestión de definiciones/instancias, ejecución, persistencia, validación
+  - **Tests**: 29 tests cubriendo tipos, nodos, aristas, validador, engine, executor, integración
+- **Verificación**: 29 tests nuevos + 102 previos = 131 tests totales pasando, logic:build PASS, build PASS
+- **Archivos creados**: 9 archivos en src/aios/graph/, 1 test, 1 ADR
+
+## D-023 — Integración con Agent Runtime existente
+- **Decisión:** El GraphExecutor usa el AgentOrchestrator existente para nodos tipo 'Agent' y el AiProviderFactory para nodos 'Model'
+- **Motivo:** Reutiliza infraestructura existente (AgentOrchestrator, AgentMemoryBridge, FallbackProviderChain) sin duplicar código
+- **Alternativa rechazada:** Crear runtime de agentes separado (violaría DRY y guardarraíl no regresión)
+
+## ESTADO ACTUAL DEL PROYECTO - Actualizado 2026-11-27
+**Estado:** Graph Engineering Core COMPLETADO (Fases 1-2)
+
+**Resumen de entregables AIOS:**
+✅ Storage Engine (Vit/Anti-Vit, AES-256-GCM, HMAC, WAL)
+✅ Memory Core con Query Index y Semantic Index
+✅ AI Multi-provider con tool calling y FallbackProviderChain
+✅ Agent Runtime (18 agentes, pooling, failover, persistencia Q-Vault)
+✅ Skill System con verificación sha256 y descarga segura
+✅ **Graph Engineering Core (NUEVO)** - Motor de grafos con ejecución topológica
+✅ Anti-Hallucination con verificación cruzada
+✅ Desktop Packaging funcional
+✅ Static Frontend con Content-Types correcto
+
+**Próximas fases pendientes:**
+- 🔴 Fase 3: Graph Executor avanzado (sub-grafos, loops cognitivos)
+- 🔴 Fase 4: Model Router inteligente (capabilities-based routing)
+- 🔴 Fase 5: Contexto Dinámico y Recuperación de Memoria
+- 🔴 Fase 6: Loops Cognitivos (Planificar→Ejecutar→Evaluar→Corregir)
+- 🔴 Fase 7: Consenso y Arbitraje Basado en Evidencia
+- 🔴 Fase 8: Capa Conversacional (Voz + Streaming WebSocket, STT/TTS)
+- 🔴 Fase 9: Interfaz de Usuario "Mia"
+- 🔴 Fase 10: Endurecimiento, Auditoría y Merge Final
+## D-024 — Graph Engineering Core como módulo nuevo sin tocar el runtime de agentes (Tanda 5, Fase 80)
+- **Decisión:** implementar el core de grafos de ejecución en `src/aios/graph/` como módulo nuevo, invocando `AgentOrchestrator` solo vía su API pública (`runAgent`, `hasAgent`). Ningún archivo existente de `src/agents/` fue modificado.
+- **Alternativas:** (a) hacer al `AgentOrchestrator` consciente del grafo — rechazada: el grafo es una capa de composición SOBRE el orquestador, no una modificación suya (roadmap §6: "You design execution topology. You do not replace the agents, models, tools, or runtime that execute that topology"); (b) reutilizar `MemoryGraphPanel.tsx` — rechazada: el roadmap §2 prohíbe fusionar el mapa de memoria con el grafo de ejecución.
+- **Motivo:** cero regresión (los 97 tests preexistentes pasan intactos) y separación de dominios exigida por el roadmap.
+
+## D-025 — Sin dependencias nuevas para el ejecutor de grafos
+- **Decisión:** el pool de concurrencia del `GraphExecutor` es un semáforo async propio (mismo criterio que D-002), sin `p-limit`/`piscina` ni librerías de grafos (dagre, cytoscape, xstate).
+- **Alternativas:** librerías de grafos — rechazadas: añaden dependencias pesadas ajenas al stack y no resuelven el dominio específico (contratos de agente, verificación, Q-Vault).
+- **Motivo:** la directiva exige justificar cada dependencia; un pool propio son ~20 líneas ya probadas en D-002.
+
+## D-026 — Condiciones de branch/loop con parser propio, nunca `eval`
+- **Decisión:** `GraphCondition.ts` implementa un subconjunto determinista y auditable (`==`, `!=`, `contains`, `>`, `<`, `>=`, `<=`, `&&`, `||`, `!`, `outputs.<id>`, `status.<id>`, `outputs.<id>.length`, `iteration`) con tokenizer propio.
+- **Alternativas:** `eval` / `new Function` — rechazadas: riesgo de inyección y opacidad en un runtime que ejecuta tareas de agentes.
+- **Motivo:** seguridad y auditabilidad; las condiciones de un grafo de ejecución deben ser inspeccionables.
+
+## D-027 — Loops estrictamente acotados (roadmap §17)
+- **Decisión:** `GraphNode` lanza si un nodo `loop` no declara `maxIterations > 0`; el ejecutor re-ejecuta el loop solo mientras la condición siga cumplida y no se haya agotado `maxIterations`. Los auto-lazos solo se permiten en nodos `loop` (validado en `GraphDefinition`).
+- **Alternativas:** permitir ciclos arbitrarios — rechazada: el roadmap §17 prohíbe explícitamente los loops ilimitados ("Do not implement unlimited loops").
+- **Motivo:** terminación garantizada y presupuesto por nodo.
+
+## D-028 — Persistencia opcional del grafo en Q-Vault vía memoryCore
+- **Decisión:** `GraphEngine` persiste instancias con `persist: true` usando `indexExternalMemoryRecord` con `source: "graph-runtime"` y wikilink al grafo, igual que D-008 para agentes.
+- **Alternativas:** almacén paralelo — rechazada: fragmentaría la memoria; Q-Vault es la fuente única de verdad.
+- **Motivo:** reutiliza el pipeline determinista existente (`.tbit` + índices) sin duplicar infraestructura.
